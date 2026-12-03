@@ -36,14 +36,21 @@ Any downstream peer (origin client or intermediate coordinator) advertising `dow
 
 Mounts MUST preserve the containment grammar in [01 — Formal Grammar](../01-formal-grammar.md):
 
-| Mounted Root | Valid Anchor Parent Kinds |
+Every top-level node of a mounted subtree (a remote `Body` child, or a single remote node) MUST be a valid child production of the anchor parent under [01 — Formal Grammar](../01-formal-grammar.md); `Body` (`/`) accepts only `OU`, `Interface`, `Api`, `Database`, `DataContainer`, `ObjectNode`, and `Channel`. A mount violating this MUST fail with `INVALID_MESSAGE`.
+
+| Mounted Node Kind | Valid Anchor Parent Kinds |
 | --- | --- |
-| `Body` (all kinds) | `Body` (`/`), `OU` |
-| `Body` (`Interface \| Channel` only) | `Body` (`/`), `OU`, `Interface`, `ComponentElement` |
-| `Body` (`Endpoint \| Api \| Channel` only) | `Body` (`/`), `OU`, `Api` |
-| `Body` (`Database \| DataContainer \| Channel` only) | `Body` (`/`), `OU`, `Database`, `DataContainer` |
-| `Body` (`ObjectNode \| DataContainer \| Channel` only) | `Body` (`/`), `OU`, `ObjectNode` |
-| Single `Interface`, `Api`, `Endpoint`, `Database`, `DataContainer`, `ObjectNode`, `Element`, or `Channel` | Any parent kind permitting that child production |
+| `OU` | `Body` (`/`), `OU` |
+| `Api` | `Body` (`/`), `OU`, `Api` |
+| `Endpoint` | `Api`, `Endpoint` |
+| `Database` | `Body` (`/`), `OU`, `Database` |
+| `Interface` | `Body` (`/`), `OU`, `Interface`, `DataContainer`, `StructureElement`, `ComponentElement`, `DocumentElement` |
+| `DataContainer` | `Body` (`/`), `OU`, `Interface`, `Api`, `Endpoint`, `Database`, `DataContainer`, `ObjectNode`, `StructureElement`, `ComponentElement`, `DocumentElement` |
+| `ObjectNode` | `Body` (`/`), `OU`, `Interface`, `Api`, `Endpoint`, `Database`, `DataContainer`, `ObjectNode`, `StructureElement`, `ComponentElement`, `DocumentElement` |
+| `StructureElement`, `ComponentElement`, `DocumentElement` | `Interface`, `DataContainer`, `StructureElement`, `ComponentElement`, `DocumentElement`, `ViewElement`, `EditableElement`, `ControlElement` |
+| `ViewElement` | `Interface`, `DataContainer`, `ObjectNode`, `StructureElement`, `ComponentElement`, `DocumentElement`, `ViewElement`, `EditableElement`, `ControlElement` |
+| `EditableElement`, `ControlElement` | `Interface`, `DataContainer`, `StructureElement`, `ComponentElement`, `DocumentElement`, `ViewElement`, `EditableElement`, `ControlElement` |
+| `Channel` | `Body` (`/`), `OU`, `Interface`, `Api`, `Endpoint`, `Database`, `DataContainer`, `ObjectNode`, `ComponentElement` |
 
 Mount hosts MUST transparently:
 1. Strip anchor prefix `A` on inbound upstream requests (`A + R -> remotePath + R`) and prepend `A` on outbound `node.added`, `node.updated`, `node.moved`, `node.removed`, `node.event`, `state.channelRef`, `tree.query` results, and `data.render` `pathMap` entries.

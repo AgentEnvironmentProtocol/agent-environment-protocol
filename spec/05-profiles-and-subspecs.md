@@ -53,7 +53,7 @@ Every AEP implementation implements **`aep-core`** and negotiates optional suite
 | `queries` | `{ treeQuery?: boolean, loadChildren?: boolean, typeWildcards?: boolean, localityFilter?: boolean }` | Discovery and pagination support. |
 | `sessions` | `{ policy?: "single-controller" \| "multi-controller" \| "isolated", allowObserverStreams?: boolean, leases?: boolean, optimisticConcurrency?: boolean }` | Multi-user role and concurrency policy. |
 | `resumption` | `{ enabled: boolean, replayWindowEvents?: number, sessionTtlMs?: number }` | `session.resume` and outbound `seq` replay window. |
-| `security` | `{ mode: AuthMode, supportedModes?: AuthMode[], elevation?: boolean, authorizationHook?: "none" \| "local-static" \| "external", approvalHook?: boolean, reserved?: boolean }` | Negotiated transit auth, PEP hook mode, and approval hook availability. |
+| `security` | `{ mode: AuthMode, supportedModes?: AuthMode[], elevation?: boolean, authorizationHook?: "none" \| "local-static" \| "external" \| "aep-access", approvalHook?: boolean, reserved?: boolean }` | Negotiated transit auth, PEP hook mode, and approval hook availability. |
 | `vocabularies` | `string[]` (optional) | Domain convention namespaces (`"desktop"`, `"web"`, `"robotics"`, `"cloud"`). |
 
 ---
@@ -69,7 +69,7 @@ Targets data pipelines, cloud APIs, object/prefix stores, and relational/documen
 ### 2.3 `aep-interactive` (`aep-core` + `aep-ui` + `aep-stream` + `aep-storage`)
 Targets desktop apps, browsers, terminals, and embodied robotics with visual rendering, live media/sensor channels, and binary artifact exchange.
 
-### 2.4 `aep-browser` (`aep-core` + `aep-render` + `aep-ui` + `aep-terminal` + `aep-storage` + `aep-db`)
+### 2.4 `aep-browser` (`aep-core` + `aep-stream` + `aep-render` + `aep-ui` + `aep-terminal` + `aep-storage` + `aep-db`)
 Targets lightweight human+agent **AEP Browsers** built on the Rapid Render Engine (`aep-render`) capable of browsing arbitrary trees, DB views, storage objects, APIs, and virtual terminals with zero HTML/CSS overhead.
 
 ### 2.5 `aep-full` (All 11 Suite Protocols)
@@ -107,7 +107,7 @@ Enables `aep-core` + `aep-mesh` + `aep-stream` + `aep-ui` + `aep-render` + `aep-
 | Session Role | Permissions & Constraints |
 | --- | --- |
 | `controller` | Full interactive control (subject to PEP/ACL & elevation): traverse/query, subscribe to `sense`/`duplex`, send on `act`/`duplex`, invoke `none`/`read`/`write` methods, and manage dynamic mounts/scripts if authorized. |
-| `observer` | Read-only monitoring: traverse/query, invoke methods annotated `sideEffects: "none"` or `"read"`, and subscribe to `"sense"` (and read-only `"duplex"` when `allowObserverStreams !== false`). Any `"write"` method or `"act"` write fails with `READ_ONLY_SESSION`. |
+| `observer` | Read-only monitoring: traverse/query, invoke methods annotated `sideEffects: "none"` or `"read"`, and subscribe to `"sense"` channels only when `allowObserverStreams !== false`. Observers MUST NOT open `"act"` or `"duplex"` channels; doing so, or invoking any `"write"` method, fails with `READ_ONLY_SESSION`. Opening an `"act"` or `"duplex"` channel requires the session to be a `controller`. |
 
 Concurrency policies in `aep.capabilities.sessions.policy`:
 1. **`single-controller`**: At most one active `controller`; subsequent `controller` requests downgrade to `observer` (`allowDowngradeToObserver !== false`) or fail with `CONTROLLER_OCCUPIED`.

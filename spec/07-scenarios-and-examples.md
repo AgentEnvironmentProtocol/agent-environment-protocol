@@ -1,6 +1,6 @@
 # 07 — Scenarios & Examples
 
-This document walks through five end-to-end scenarios demonstrating **`AEP-Core` (`0.2.0-beta.0`)** together with the modular sub-protocols (**`aep-mesh`**, **`aep-stream`**, **`aep-ui`**, **`aep-storage`**, **`aep-db`**, **`aep-script`**) and neutral external ACL / HITL approval hooks.
+This document walks through six end-to-end scenarios demonstrating **`AEP-Core` (`0.2.0-beta.0`)** together with the modular sub-protocols (**`aep-mesh`**, **`aep-stream`**, **`aep-ui`**, **`aep-render`**, **`aep-terminal`**, **`aep-storage`**, **`aep-db`**, **`aep-script`**, **`aep-identity`**, **`aep-access`**) and neutral external ACL / HITL approval hooks.
 
 Related documents: [00 — Overview](./00-overview.md) | [02 — Tree Nodes & Data Model](./02-tree-nodes.md) | [03 — Control & Data Planes](./03-control-and-data-planes.md) | [05 — Profiles, Sub-Protocols & Vocabularies](./05-profiles-and-subspecs.md)
 
@@ -21,12 +21,12 @@ sequenceDiagram
     participant App as Upstream Voice Assistant
     participant Notes as Newly Launched Notes App
 
-    Client->>Desktop: session.initialize (protocols=["aep-core","aep-mesh","aep-ui","aep-stream"], downstreamExport={enabled:true})
+    Client->>Desktop: session.initialize (protocols={aep-core, aep-mesh, aep-ui, aep-stream as ProtocolDescriptors}, downstreamExport={enabled:true})
     Desktop-->>Client: Result (head.aep.protocols, head.aep.priorNodes=[client])
 
     App->>Desktop: node.invoke (route={target:"downstream"}, path="/launcher", method="openApp", params={app:"notes"})
     Desktop->>Notes: Spawn subprocess with local IPC mount token
-    Notes->>Desktop: tree.mount (mode="push", anchorPath="/workstation/apps/notes", nodeKind="interface")
+    Notes->>Desktop: tree.mount (mode="push", anchorPath="/workstation/apps/notes")
     Desktop-->>Client: mount.attached + node.added (parentPath="/workstation/apps", node={id:"notes", kind:"interface", type:"ui/window"})
 
     App->>Desktop: channel.open (route={target:"downstream", hopId:"client"}, path="/mic")
@@ -76,12 +76,14 @@ sequenceDiagram
     Coord-->>Agent: Result ({value: "Maximum actuator torque is 18.5 Nm..."})
 
     Agent->>Coord: tree.siblings (path="/local-disk")
-    Coord-->>Agent: Siblings ([{siblingId:"media-bucket", protocols:["aep-storage"]}])
+    Coord-->>Agent: Result ({siblings:[{siblingId:"media-bucket", anchorPath:"/media-bucket", protocols:{aep-storage: ProtocolDescriptor}, peerConnectSupported:true}]})
 
     Agent->>Coord: node.invoke (path="/media-bucket/clips-prefix/demo-mp4/seg-intro", method="copy", params={toPath:"/clips/intro.mp4", targetRoute:{target:"sibling", siblingId:"local-disk"}})
-    Coord->>Bucket: peer.connect (targetSibling="local-disk", scopedToken="pt-123")
-    Bucket->>Disk: data.putBinary (path="/clips/intro.mp4", raw QUIC stream)
-    Disk-->>Bucket: Result ({written:true})
+    Coord->>Bucket: node.invoke copy (proxied, targetRoute sibling local-disk)
+    Bucket->>Coord: peer.connect (targetSiblingId="local-disk", requestedProtocols=["aep-storage"])
+    Coord-->>Bucket: Result ({peerSessionId, transport:"quic", uri, peerToken, expiresAt})
+    Bucket->>Disk: data.putBinary (path="/clips/intro.mp4", raw QUIC stream, peerToken)
+    Disk-->>Bucket: Result ({path:"/clips/intro.mp4", reference, writtenBytes})
     Coord-->>Agent: Result ({path:"/local-disk/clips/intro.mp4"})
 ```
 
@@ -148,16 +150,22 @@ sequenceDiagram
     participant Server as Billing Server (aep-script)
     participant ACL as External ACL Hook (PDP)
 
-    Agent->>Server: script.defineMethod (targetPath="/services/billing", methodName="reconcileInvoices", engine="js", source="export default async function(ctx) { ... }", capabilities={allowedPaths:["/services/billing"], allowedSideEffects:["read","write"]}, limits={maxFuel:500000, timeoutMs:2000})
+    Agent->>Server: script.defineMethod (targetPath="/services/billing", methodName="reconcileInvoices", engine="js", code="export default async function(ctx) { ... }", capabilities={allowedPaths:["/services/billing"], allowedSideEffects:["read","write"]}, limits={maxFuel:500000, timeoutMs:2000})
     Server->>ACL: PEP Check (principal, priorNodes, target="/services/billing", op="script.defineMethod")
     ACL-->>Server: allow
-    Server-->>Agent: Result ({method:"reconcileInvoices", revision:12})
-    Server-->>Agent: node.updated (path="/services/billing", methods=[..., {name:"reconcileInvoices", meta:{"aep.scripted":true}}])
+    Server-->>Agent: Result ({targetPath:"/services/billing", methodName:"reconcileInvoices", revision:12})
+    Server-->>Agent: node.updated (path="/services/billing", node={methods:[..., {name:"reconcileInvoices", meta:{"aep.scripted":true}}]})
 
     Agent->>Server: node.invoke (path="/services/billing", method="reconcileInvoices", params={month:"2026-11"})
     Server->>ACL: PEP Check per host ABI call (read / query / edit)
     ACL-->>Server: allow
     Server-->>Agent: Result ({reconciledCount: 42})
+
+    Agent->>Agent: script.exec (engine="wasm", capabilities={allowedPaths:["/services/billing","/services/ledger"], allowedSideEffects:["read"]}, limits={maxFuel:200000, timeoutMs:2000})
+    Agent->>Server: Host ABI calls as node.invoke / tree.query (read)
+    Server->>ACL: PEP Check per call
+    ACL-->>Server: allow
+    Server-->>Agent: Results (consumed inside the client sandbox)
 ```
 
 ---
@@ -178,16 +186,18 @@ sequenceDiagram
     participant Access as Remote aep-access PDP
     participant Browser as Human AEP Browser (aep-render)
 
-    Orch->>Orch: identity.delegate (offline caveat: paths=["/workspace/shell","/db/logs"], expiresIn=300s)
+    Orch->>Orch: Sign CaveatBlock offline (subjectKey="aep-key:worker", allowedPaths=["/workspace/shell","/db/logs"], expiresAt=now+300s)
     Orch-->>Worker: Attenuated delegation chain token
 
-    Worker->>Host: session.initialize (auth={mode:"challenge-response", token:chain+tlsExporter}, protocols=["aep-core","aep-terminal","aep-identity","aep-access"])
-    Host-->>Worker: Result (authenticated principal=aep-key:worker, delegator=aep-key:root)
+    Worker->>Host: session.initialize (security={mode:"challenge-response", keyId:"aep-key:worker"}, protocols={aep-core, aep-terminal, aep-db, aep-identity, aep-access as ProtocolDescriptors})
+    Host-->>Worker: Result (authRequired=true, challenge={challengeId, algorithm, nonce, expiresAt})
+    Worker->>Host: session.authenticate (mode="challenge-response", challengeId, token=delegation chain, signature over chainHash+tlsExporter+sessionId)
+    Host-->>Worker: Result (authenticated=true, security={principal={id:"aep-key:worker", delegatorId:"aep-key:root"}})
 
-    Worker->>Host: node.invoke (path="/workspace/shell", method="exec", params={command:"pytest -q"})
+    Worker->>Host: node.invoke (path="/workspace/shell", method="exec", params={command:"pytest -q", wait:true})
     Host->>Access: access.resolve (principal, priorNodes, path="/workspace/shell", op="exec")
     Access-->>Host: allow
-    Host-->>Browser: node.added (path="/workspace/shell/history/cmd-12", type="term/command", state={status:"running"})
-    Host-->>Browser: node.updated (path="/workspace/shell/history/cmd-12", state={status:"succeeded", exitCode:0, durationMs:840})
-    Host-->>Worker: Result ({commandPath:"/workspace/shell/history/cmd-12", exitCode:0, stdout:"18 passed"})
+    Host-->>Browser: node.added (parentPath="/workspace/shell/history", node={id:"cmd-12", type:"term/command", state={status:"running"}})
+    Host-->>Browser: node.updated (path="/workspace/shell/history/cmd-12", node={state={status:"succeeded", exitCode:0, durationMs:840}})
+    Host-->>Worker: Result ({commandPath:"/workspace/shell/history/cmd-12", status:"succeeded", exitCode:0, stdout:"18 passed"})
 ```

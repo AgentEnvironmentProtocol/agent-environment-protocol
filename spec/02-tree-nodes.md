@@ -22,7 +22,7 @@ Every AEP projection—whether an upstream provider tree or an optional downstre
 | `aep.protocolVersion` | `string` | Active negotiated protocol version (e.g., `"0.2.0-beta.0"`). |
 | `aep.treeType` | `TreeType` (`MimeTypeTag`) | Macro classification of this `Root` tree (e.g., `"env/composite"`, `"env/desktop"`, `"env/robotics"`, `"storage/prefix-tree"`, `"db/relational"`, `"api/service"`, `"hooks/downstream"`). |
 | `aep.serverInfo` | `{ name, version, description? }` | Owning peer identity and build version. |
-| `aep.protocols` | `Record<ProtocolId, ProtocolDescriptor>` | Negotiated suite sub-protocols (`aep-core`, `aep-mesh`, `aep-stream`, `aep-ui`, `aep-storage`, `aep-db`, `aep-script`) with per-protocol `version` and granular `features` for partial-support detection. See [05 — Profiles, Sub-Protocols & Vocabularies](./05-profiles-and-subspecs.md). |
+| `aep.protocols` | `Record<ProtocolId, ProtocolDescriptor>` | Negotiated suite sub-protocols (`aep-core`, `aep-mesh`, `aep-stream`, `aep-ui`, `aep-render`, `aep-terminal`, `aep-storage`, `aep-db`, `aep-script`, `aep-identity`, `aep-access`) with per-protocol `version` and granular `features` for partial-support detection. See [05 — Profiles, Sub-Protocols & Vocabularies](./05-profiles-and-subspecs.md). |
 | `aep.capabilities` | `CapabilitiesObject` | Fine-grained core capabilities (active `nodeKinds`, query flags, rendering modes, session/resumption parameters, security modes). |
 | `aep.priorNodes` | `PriorNode[]` | Ordered lineage of downstream hops (`priorNodes[0]` = origin client, `priorNodes[last]` = immediate caller) when projected via `aep-mesh`. |
 | `aep.vocabularies` | `string[]` | Optional domain vocabulary namespaces projected in `Body` (e.g., `["desktop", "web", "robotics", "cloud"]`). |
@@ -77,7 +77,7 @@ Every node in `Body` acts as a uniform **object** exposing declarative `properti
 | `engine` | `string` | `Database` | Backing database engine (e.g., `"postgres"`, `"mysql"`, `"sqlite"`, `"mongodb"`, `"redis"`). |
 | `layout` | `LayoutSpec` | Visual nodes (`aep-render`) | Single-pass box/grid layout (`flow`, `gap`, `padding`, `width`, `height`, `flex`, `align`, `justify`, `scroll`). |
 | `appearance` | `AppearanceSpec` | Visual nodes (`aep-render`) | Constrained semantic styling (`variant`, `emphasis`, `density`, `monospace`, `border`). |
-| `bounds` | `{ x, y, width, height, coordSpace? }` | Spatial nodes (`Interface`, `Element`, `substructure/region`) | Bounding rectangle (`width >= 0`, `height >= 0`). MUST NOT be set on `Api`, `Endpoint`, or `Database`. |
+| `bounds` | `{ x, y, width, height, coordSpace? }` | Spatial nodes (`Interface`, `Element`, `substructure/region`) | Bounding rectangle (`x >= 0`, `y >= 0`, `width >= 0`, `height >= 0`); negative coordinates are not permitted, so providers with multiple displays MUST express each display in its own `coordSpace` (origin at that display's top-left) or use normalized coordinates. MUST NOT be set on `Api`, `Endpoint`, or `Database`. |
 | `capture` | `{ binary: boolean, mediaType?: MediaType, refId?: string, regionSupported?: boolean, fidelities?: RenderFidelity[] }` | Visual nodes (`Interface`, `Element`, `ObjectNode`) | Opt-in discrete capture capability. MUST NOT be set on `Api`, `Endpoint`, or `Database`. |
 | `version` | `string` | `Api`, `Endpoint`, `Database`, `OU` | Semantic service, engine, or schema version. |
 | `rateLimit` | `{ requestsPerSecond?: number, burst?: number }` | `Api`, `Endpoint`, `Database`, `Channel` | Advisory rate limit metadata. |
@@ -157,7 +157,7 @@ To enable zero-shot autonomous operation across APIs, storage, databases, and UI
 | --- | --- | --- | --- | --- |
 | `read` | `"read"` | `data`, `object`, `endpoint`, `view`, `editable`, `document` | `{ fields?: string[], offset?: number, length?: number, format?: MediaType }` | `{ value?: Value, binaryRef?: BinaryRef, meta?: MetaMap }` |
 | `write` | `"write"` | `editable`, `data`, `object`, `endpoint`, `document` | `{ value?: Value, binaryRef?: BinaryRef, overwrite?: boolean }` | `{ written: boolean, revision?: number }` |
-| `edit` | `"write"` | `data`, `object`, `editable`, `document`, `endpoint` | `{ operations: Array<{ op: "set"\|"unset"\|"replaceRange"\|"insert"\|"splice"\|"merge", field?: string, start?: number, end?: number, value?: Value }> }` | `{ edited: boolean, revision?: number }` |
+| `edit` | `"write"` | `data`, `object`, `editable`, `document`, `endpoint` | `{ operations: Array<{ op: "set"\|"unset"\|"replaceRange"\|"insert"\|"splice"\|"merge"\|"increment", field?: string, start?: number, end?: number, value?: Value }> }` | `{ edited: boolean, revision?: number }` |
 | `create` | `"write"` | `database`, `data`, `object`, `endpoint`, `ou` | `{ id?: Segment, kind?: NodeKind, type?: TypeTag, locality?: Locality, properties?: Object, value?: Value, binaryRef?: BinaryRef }` | `{ path: Path, uid?: string, node?: Node }` |
 | `list` | `"read"` | `database`, `data`, `object`, `endpoint`, `ou` | `{ prefix?: string, delimiter?: string, filter?: FilterExpr, sort?: SortSpec[], cursor?: string, limit?: number }` | `{ items: Node[], prefixes?: string[], nextCursor?: string, totalCount?: number }` |
 | `query` | `"read"` | `database`, `data`, `object`, `endpoint` | `{ statement?: string, dialect?: string, params?: Value, filter?: FilterExpr, sort?: SortSpec[], projection?: string[], offset?: number, cursor?: string, limit?: number, materializeResults?: boolean }` | `{ items?: Value[], nodes?: Node[], resultsPath?: Path, view?: ViewState, totalCount?: number, nextCursor?: string }` |
@@ -168,6 +168,8 @@ To enable zero-shot autonomous operation across APIs, storage, databases, and UI
 | `copy` | `"write"` | `object`, `data`, `endpoint` | `{ toPath: Path, targetRoute?: RouteTarget, overwrite?: boolean }` | `{ path: Path, uid?: string }` |
 | `move` | `"write"` | `object`, `data`, `endpoint` | `{ toPath: Path, targetRoute?: RouteTarget, overwrite?: boolean }` | `{ fromPath: Path, toPath: Path, uid?: string }` |
 | `invoke` | `"write"` \| `"read"` \| `"none"` | `control`, `endpoint` | `{ args?: Value }` (or domain-specific object) | `{ result?: Value }` |
+
+*(Note: `increment` adds the numeric `value` (default `1`, MAY be negative) to the numeric `field` atomically; a missing field is treated as `0`, and a non-numeric field or `value` fails with `INVALID_PARAMS`. Nodes that cannot guarantee atomicity MUST NOT advertise support for it.)*
 
 *(Note: `EditableElement` implementations MAY additionally expose `setValue` as a compatibility alias for `write` and convenience methods `toggle`, `clear`, or `replaceRange`. Media nodes under `aep-stream` additionally standardize `record`, `recordStart`, `recordStop`, `snapshot`, and `clip`.)*
 

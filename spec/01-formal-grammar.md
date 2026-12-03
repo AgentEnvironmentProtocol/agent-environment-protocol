@@ -166,11 +166,11 @@ EventDecl        ::= Name
 
 InvocationMode   ::= "request-response" | "notification" ;
 SideEffect       ::= "none" | "read" | "write" ;
-ElevationSpec    ::= ElevationLevel ScopeName* AllowedFactor* ReasonRequired? ;
+ElevationSpec    ::= ElevationLevel ScopeName* AllowedFactor* RequireReason? ;
 ElevationLevel   ::= "none" | "confirm" | "elevated" | "admin" ;
 ScopeName        ::= String ;
 AllowedFactor    ::= "human-approval" | "totp" | "passkey" | "token" | "policy-attestation" | "external-hook" ;
-ReasonRequired   ::= Boolean ;
+RequireReason    ::= Boolean ;
 LazyFlag         ::= Boolean ;                    (* Wire field: hasChildren *)
 
 (* --- DAG Lineage & Bidirectional Peer Routing [aep-mesh] --- *)

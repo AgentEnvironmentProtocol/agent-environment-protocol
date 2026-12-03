@@ -46,7 +46,7 @@ A `Channel` is a strict leaf node (`hasChildren` MUST NOT be `true`) declaring `
 1. **`channel.open`**
    - **Params**: `{ path?: Path, uid?: string, followMoves?: boolean, refId?: string, leaseId?: string, grantId?: string, params?: { resolution?: { width, height }, frameRate?: number, sampleRate?: number, bitrate?: number, quality?: number, volume?: number, muted?: boolean, crop?: CropRegion, encoding?: string, startOffset?: number, unit?: SeekUnit, eventFilter?: { names?: Name[] } } }`
    - **Result**: `{ subscriptionId: string, path?: Path, resolvedPath?: Path, reference: StreamRef, direction: Direction, payloadMode: "binary" | "event" }`
-   - **Enforcement**: `observer` sessions MUST NOT open `"act"` channels (`READ_ONLY_SESSION`). Active `"exclusive-write"` leases block competing `"act"`/`"duplex"` opens (`LEASE_CONFLICT`).
+   - **Enforcement**: `observer` sessions MUST NOT open `"act"` or `"duplex"` channels (`READ_ONLY_SESSION`); they MAY open only `"sense"` channels, and only when `allowObserverStreams !== false`. Active `"exclusive-write"` leases block competing `"act"`/`"duplex"` opens (`LEASE_CONFLICT`).
 2. **`channel.configure`** (`features` includes `"configure"`)
    - Dynamically adjusts live stream parameters (either per-subscription or channel-wide when authorized as `controller`) without tearing down or re-opening the stream:
    - **Params**: `{ subscriptionId?: string, path?: Path, uid?: string, params: { volume?: number, muted?: boolean, resolution?: { width, height }, frameRate?: number, bitrate?: number, quality?: number, crop?: CropRegion | null, codec?: MimeTypeTag, eventFilter?: { names?: Name[] } } }`

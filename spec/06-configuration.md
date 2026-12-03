@@ -45,10 +45,10 @@ Related documents: [00 — Overview](./00-overview.md) | [03 — Control & Data 
 
 ### 3.2 `server` Section
 - `info`: `{ name, version, description? }`
-- `profile`: `"aep-minimal" | "aep-headless" | "aep-interactive" | "aep-full" | string`
+- `profile`: `"aep-minimal" | "aep-headless" | "aep-interactive" | "aep-browser" | "aep-full" | string`
 - `protocols`: `Record<ProtocolId, ProtocolDescriptor>` (enabled suite sub-protocols and feature flags)
 - `capabilities`: `CapabilitiesObject`
-- `listeners`: `ListenerConfig[]` (`quic`, `wss`, `ws`, `unix`, `named-pipe`, `stdio`)
+- `listeners`: `ListenerConfig[]` (`quic`, `webrtc`, `wss`, `ws`, `unix`, `named-pipe`, `stdio`)
 - `dynamicMounts`: `{ enabled?: boolean, allowPushMounts?: boolean, allowedAnchors?: Path[], maxMounts?: number }` (`aep-mesh`)
 - `security`: `{ authModes, allowUnauthenticatedLoopback?, jwt?: { issuer?, audience?, jwksUri?, publicKeyFile? }, elevation?: { enabled?, maxDurationMs?, defaultAllowedFactors?, auditLogPath? } }`
 
@@ -56,20 +56,20 @@ Related documents: [00 — Overview](./00-overview.md) | [03 — Control & Data 
 Reusable outbound connection descriptors (`transport`: `"quic" | "wss" | "ws" | "unix" | "named-pipe" | "stdio" | "memory"`, `uri` / `uris` + `loadBalancing`, `path`, `spawn`, `tls`, `auth`, `reconnect`, `allowInsecureTransport`).
 
 ### 3.4 `mounts` Section
-Static mount bindings: `id`, `anchorPath`, `connection`, `remotePath` (default `"/"`), `role`, `lazy`, `required`, `timeoutMs`, `authPropagation` (`"none" | "static" | "token-exchange" | "passthrough"`), `allowElevation` (default `false`), `stripMetaPrefixes`.
+Static mount bindings: `id`, `anchorPath`, `connection`, `remotePath` (default `"/"`), `role`, `lazy`, `required`, `timeoutMs`, `authPropagation` (`"none" | "static" | "token-exchange" | "attenuate" | "passthrough"`), `allowElevation` (default `false`), `stripMetaPrefixes`.
 
 ### 3.5 `exports` Section (Downstream Exported Tree — `aep-mesh`)
 Configures what a client or intermediate node projects **downstream-to-upstream** when `route.target = "downstream"`:
 - `enabled`: `boolean` (default `false`)
 - `treeType`: `TreeType` (e.g., `"hooks/downstream"`)
 - `allowedUpstreamPrincipals`: `string[]` (optional allowlist of verified server identities permitted to inspect/call exports)
-- `nodes`: Declarative static hooks/channels (or runtime provider binding) such as `api/launcher` or `media/mic`.
+- `nodes`: Declarative static hooks/channels (or runtime provider binding) such as `api/launcher` or `sensor/mic`.
 
 ### 3.6 Neutral `authorizationHook` & `approvalHook` Sections
 - **`authorizationHook`**:
   - `mode`: `"none" | "local-static" | "external" | "aep-access"` (default `"none"` for dev, `"external"`, `"local-static"`, or `"aep-access"` in production)
   - `endpoint`: `{ transport: "aep" | "https" | "grpc", uri: string, tls?, auth?, timeoutMs? }` (required when `mode = "external"` or remote `"aep-access"`)
-  - `failClosed`: `boolean` (MUST be `true` in production; returns `AUTHORIZATION_HOOK_UNAVAILABLE` if PDP is unreachable)
+  - `failClosed`: `true` (MUST be `true` in every environment, defaults to `true`; always returns `AUTHORIZATION_HOOK_UNAVAILABLE` if the PDP is unreachable, per [04 — Transport & Security in Transit](./04-transport-and-security.md))
   - `cacheTtlMs`: `NonNegInteger` (optional decision cache TTL)
   - `staticRules`: `Array<{ id?, effect: "allow" | "deny" | "elevate", principals?: string[], paths?: Path[], types?: TypePattern[], methods?: Name[], sideEffects?: SideEffect[], elevation?: ElevationSpec }>` (used when `mode = "local-static"`)
 - **`approvalHook`**:
@@ -149,7 +149,7 @@ Configures what a client or intermediate node projects **downstream-to-upstream*
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
-              "transport": { "type": "string", "enum": ["quic", "wss", "ws", "unix", "named-pipe", "stdio"] },
+              "transport": { "type": "string", "enum": ["quic", "webrtc", "wss", "ws", "unix", "named-pipe", "stdio"] },
               "address": { "type": "string" },
               "path": { "type": "string" },
               "alpn": { "type": "array", "items": { "type": "string" } },
@@ -218,7 +218,7 @@ Configures what a client or intermediate node projects **downstream-to-upstream*
       "additionalProperties": false,
       "properties": {
         "mode": { "type": "string", "enum": ["none", "local-static", "external", "aep-access"] },
-        "failClosed": { "type": "boolean", "default": true },
+        "failClosed": { "type": "boolean", "const": true, "default": true },
         "cacheTtlMs": { "type": "integer", "minimum": 0 },
         "endpoint": {
           "type": "object",
@@ -288,7 +288,7 @@ Configures what a client or intermediate node projects **downstream-to-upstream*
           "properties": {
             "preferredFidelity": { "type": "string", "enum": ["minimal", "express", "full"], "default": "minimal" },
             "minimalSynthesizer": { "type": "string", "enum": ["client", "server", "auto"], "default": "auto" },
-            "format": { "type": "string", "enum": ["image/svg+xml", "image/png", "text/x-aep-layout"] },
+            "format": { "type": "string", "enum": ["image/svg+xml", "image/png", "image/jpeg", "image/webp", "text/x-aep-layout"] },
             "quality": { "type": "integer", "minimum": 1, "maximum": 100 },
             "annotatePaths": { "type": "boolean", "default": true }
           }
@@ -401,7 +401,7 @@ Configures what a client or intermediate node projects **downstream-to-upstream*
           "required": ["strategy"],
           "additionalProperties": false,
           "properties": {
-            "strategy": { "type": "string", "enum": ["none", "static", "token-exchange", "passthrough"], "default": "none" },
+            "strategy": { "type": "string", "enum": ["none", "static", "token-exchange", "attenuate", "passthrough"], "default": "none" },
             "audience": { "type": "string" },
             "scopes": { "type": "array", "items": { "type": "string" } },
             "tokenEndpoint": { "type": "string" }
