@@ -34,7 +34,7 @@ Peers MUST correlate responses by `id` and preserve causal ordering of Control-P
 ## 2. `AEP-Core` Session Lifecycle
 
 ### `session.initialize`
-MUST be the first Control-Plane request on a new session. Any other Control-Plane method invoked prior to completion MUST fail with `NOT_INITIALIZED`.
+MUST be the first Control-Plane request on a new session. Any other Control-Plane method invoked prior to completion MUST fail with `NOT_INITIALIZED`. A single `session.initialize` establishes the session for **both** directions: once it completes, either peer MAY send requests to the other (including `route.target = "downstream"` calls against exports declared via `downstreamExport`), and no separate handshake is performed per direction.
 
 - **Params**:
   - `clientInfo`: `{ name, version }`
@@ -96,6 +96,10 @@ Gracefully terminates an active session, revoking elevation grants, releasing le
 ---
 
 ## 3. `AEP-Core` Tree, Node & Neutral Approval RPCs
+
+### Root Path Handling
+
+The root path `"/"` addresses `Body` itself, which is a virtual container and not a `Node`. It is accepted only by `tree.get`, `tree.query` (`rootPath`), `tree.listMounts` (`rootPath`), `tree.siblings`, `script.listMethods` (`rootPath`), and as `anchorPath` in `tree.mount`. All other path-addressed operations (`node.get`, `node.loadChildren`, `node.invoke`, `data.*`, `channel.*`) MUST reject `"/"` with `INVALID_PATH`.
 
 ### `tree.get`
 Retrieves `Body` (or a bounded subtree) and optionally `Head`.
@@ -218,13 +222,13 @@ Operations outside `aep-core` require the corresponding sub-protocol to be activ
 | `APPROVAL_TIMEOUT` | Approval | HITL or external approval hook timed out prior to `expiresAt`. |
 | `NODE_NOT_FOUND` | Addressing | Valid `Path` or `uid` does not exist in `Body`. |
 | `NODE_MOVED` | Addressing | Node or subtree relocated (`error.data: { fromPath, toPath, uid? }`). |
-| `INVALID_PATH` | Addressing | Syntactically invalid `Path` or disallowed root `"/"` target. |
+| `INVALID_PATH` | Addressing | Syntactically invalid `Path`, or root `"/"` supplied to an operation that does not accept it (see [Root Path Handling](#root-path-handling)). |
 | `INVALID_REFERENCE` | Data Plane | Malformed `BinaryRef` / `StreamRef` or invalid `state.channelRef`. |
 | `BINARY_NOT_FOUND` | Data Plane | Referenced `BinaryRef.refId` does not exist or expired. |
 | `CHANNEL_NOT_FOUND` | Data Plane | Referenced `Channel` `path`, `StreamRef.refId`, or `subscriptionId` does not exist. |
 | `DIRECTION_MISMATCH` | Data Plane | Operation incompatible with `ChannelSpec.direction`. |
 | `PAYLOAD_MODE_MISMATCH` | Data Plane | Frame payload mismatched `ChannelSpec.payloadMode`. |
-| `READ_ONLY_SESSION` | Session | `observer` attempted a `sideEffects = "write"` invocation or `"act"`/`"duplex"` write. |
+| `READ_ONLY_SESSION` | Session | `observer` attempted a `sideEffects = "write"` invocation, or opened or sent on an `"act"`/`"duplex"` channel. |
 | `CONTROLLER_OCCUPIED` | Session | `single-controller` session already occupied and `allowDowngradeToObserver = false`. |
 | `REVISION_CONFLICT` | Concurrency | `expectedRevision` did not match current `node.revision`. |
 | `LEASE_CONFLICT` | Concurrency | Mutating operation blocked by another session's `"exclusive-write"` lease. |

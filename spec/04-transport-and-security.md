@@ -12,7 +12,7 @@ Every production transport binding carrying an AEP session MUST guarantee:
 1. **Confidentiality & Integrity in Transit**: Authenticated encryption (TLS 1.3 or DTLS-SRTP) across all non-loopback network links, or kernel-isolated local IPC.
 2. **Peer Identity**: Verifiable transport and/or application peer identity before exposing sensitive subtrees, permitting mutations, or accepting reverse downstream calls.
 3. **Ordered Reliable Control Plane**: Reliable, ordered delivery for Control-Plane requests, responses, tree mutations, and notifications.
-4. **Multiplexed Zero-HOL Data Plane**: High-throughput binary transfers and `aep-stream` `Channel` frames MUST NOT cause head-of-line blocking on Control-Plane RPCs.
+4. **Control-Plane Isolation from Data Plane**: High-throughput binary transfers and `aep-stream` `Channel` frames MUST NOT cause head-of-line blocking on Control-Plane RPCs. Bindings with native independent streams (QUIC, WebRTC) MUST carry Data-Plane traffic on streams separate from the Control Plane. Bindings without native stream multiplexing (`wss://`, `unix`, `named-pipe`, `stdio`) MUST chunk Data-Plane payloads and schedule frames so that pending Control-Plane messages are interleaved between chunks.
 5. **Session Durability**: Connection migration or clean `session.resume` across transport drops and gateway failovers.
 
 ### Supported Transport Bindings
@@ -67,7 +67,7 @@ Unrecognized modes fail with `UNSUPPORTED_AUTH_MODE`. Missing credentials fail w
    - Transport encryption protects the full duplex link, and every downstream peer exporting hooks/channels (`exports`) MUST authenticate the upstream server's identity (via verified server X.509 certificate / `mtls`, `os-peer`, or mutual `session.authenticate`) before accepting any `route.target = "downstream"` `node.invoke` or `channel.open`.
    - If downstream exports are disabled, or the upstream server is unauthorized, the downstream peer MUST fail immediately with `DOWNSTREAM_EXPORT_DISABLED` or `ACCESS_DENIED`.
 2. **Signed `priorNodes` Lineage & Token Exchange (`aep-mesh`)**:
-   - A mount host MUST NOT implicitly forward upstream client bearer tokens downstream (`authPropagation.strategy = "none"` by default; `"token-exchange"` swaps for an audience-restricted token).
+   - A mount host MUST NOT implicitly forward upstream client bearer tokens downstream (`authPropagation.strategy = "none"` by default; `"token-exchange"` swaps for an audience-restricted token; `"attenuate"` forwards an offline-attenuated [`aep-identity`](./subprotocols/aep-identity.md) delegation chain).
    - In multi-hop DAGs (`priorNodes`), intermediate relays forwarding caller lineage SHOULD attach cryptographic hop attestations or signed `token-exchange` claims so upstream providers and authorization hooks can verify which hops mediated a request without trusting unverified self-asserted strings.
 3. **Brokered Peer Link Security (`peer.connect`)**:
    - Direct sibling links brokered under `aep-mesh` MUST use encrypted transport (QUIC+TLS 1.3 or WebRTC DTLS-SRTP) and short-lived, audience-scoped peer tokens or pinned leaf certificates issued by the coordinating parent.
